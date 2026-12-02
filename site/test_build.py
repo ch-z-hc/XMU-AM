@@ -1,5 +1,6 @@
 import unittest
 import re
+import tempfile
 import subprocess
 from pathlib import Path
 from build import catalog, LOCAL_LIMIT
@@ -39,6 +40,20 @@ class CatalogTests(unittest.TestCase):
         self.assertIn('/revision/', row['download'])
         self.assertIn('A%20%231%20%2B%20', row['download'])
         self.assertEqual(row['kind'], '教材')
+
+    def test_sparse_preview_links_only_available_files(self):
+        first = self.entry('大一上/微积分/笔记/local.pdf')
+        second = self.entry('大一上/微积分/笔记/missing.pdf')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            local = root / first['path']
+            local.parent.mkdir(parents=True)
+            local.touch()
+            rows = catalog([first, second], 'revision', root)
+        self.assertEqual(rows[0]['download'], rows[0]['preview'])
+        self.assertTrue(rows[0]['preview'].startswith('files/'))
+        self.assertIsNone(rows[1]['preview'])
+        self.assertTrue(rows[1]['download'].startswith('https://raw.githubusercontent.com/'))
 
     def test_reviewed_mechanics_pdf_remains_a_note(self):
         rows = catalog([self.entry('大一上/力学/笔记/力学期末.pdf'), self.entry('大一上/力学/笔记/力学期末.md')], 'revision')

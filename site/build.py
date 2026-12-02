@@ -11,7 +11,7 @@ TERMS = ['大一上', '大一下', '大二上', '大二下', '大三上', '大�
 LOCAL_LIMIT = 16 * 1024 * 1024
 
 
-def catalog(tree, revision):
+def catalog(tree, revision, preview_root=None):
     entries = []
     for item in tree:
         path = item['path']
@@ -22,7 +22,7 @@ def catalog(tree, revision):
         category = parts[2] if len(parts) > 3 else '笔记'
         kind = '试卷' if category in {'期中', '期末', '考试资料（期次待核）'} else ('教材' if category == '教材' else '笔记')
         # Directories reflect content review; format and title do not determine kind.
-        local = item['size'] <= LOCAL_LIMIT
+        local = item['size'] <= LOCAL_LIMIT and (preview_root is None or (preview_root / path).is_file())
         url_path = quote(path, safe='/')
         local_path = f"files/{item['sha']}{suffix}" if local else None
         entries.append({
@@ -60,7 +60,7 @@ def main():
         tree = snapshot['tree']
     else:
         tree = git_tree()
-    entries = catalog(tree, revision)
+    entries = catalog(tree, revision, ROOT if args.preview else None)
     if not entries:
         raise ValueError('No course materials found')
     out = ROOT / 'site/dist'
@@ -80,8 +80,7 @@ def main():
         source = ROOT / entry['id']
         target.parent.mkdir(exist_ok=True)
         if args.preview:
-            if source.exists():
-                target.symlink_to(source)
+            target.symlink_to(source)
         else:
             if not source.is_file():
                 raise FileNotFoundError(source)
