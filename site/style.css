@@ -53,6 +53,8 @@ kbd { font-size: 12px; padding: 0 6px; border: 1px solid var(--line); border-rad
 select { max-width: 240px; width: 100%; background: white; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 8px 28px 8px 12px; font-size: 13px; min-height: 42px; }
 .results-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; min-height: 32px; margin-bottom: 20px; }
 .results-meta p { margin: 0; }
+.results-meta:has(#reset[hidden]) { display: none; }
+.filters:has(+ .results-meta #reset[hidden]) { margin-bottom: 28px; }
 .text-button { border: 0; background: none; color: var(--blue); font-size: 12px; padding: 8px 0; }
 .course-group { margin: 0 0 36px; }
 .group-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; margin: 0 0 18px; }
@@ -64,7 +66,6 @@ select { max-width: 240px; width: 100%; background: white; color: var(--muted); 
 .file-list { border-left: 1px solid var(--line); padding-left: 24px; min-width: 0; }
 .file { display: flex; align-items: center; gap: 16px; padding: 4px 0; min-height: 52px; }
 .file + .file { border-top: 1px solid #0000000a; }
-.file-icon { display: none; }
 .file-info { min-width: 0; flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .file-title { border: 0; background: none; padding: 0; text-align: left; color: var(--blue); font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
 .file-title:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -96,15 +97,16 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 @media (max-width: 720px) {
   .layout { display: block; padding: 0 16px; }
-  .sidebar { position: static; padding: 20px 0 0; }
-  .nav-label { display: none; }
-  #terms { flex-direction: row; flex-wrap: wrap; gap: 4px; }
-  .term { width: auto; padding: 8px 10px; font-size: 14px; border: 0; border-radius: 4px; }
-  .term small { display: none; }
-  .source-link { margin: 8px 0 0; padding: 4px 10px; border: 0; display: inline-flex; gap: 8px; }
-  main { padding-top: 24px; }
-  h1 { font-size: 26px; }
-  .page-heading { margin-bottom: 22px; }
+  .sidebar { position: static; display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .nav-label, .term small { display: none; }
+  #terms { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 2px; }
+  .term { padding: 8px 0; justify-content: center; min-height: 42px; font-size: 14px; border: 0; border-radius: 4px; }
+  .source-link { margin: 0; padding: 12px 0 12px 12px; border: 0; border-left: 1px solid var(--line); display: inline-flex; gap: 4px; color: var(--blue); }
+  main { padding-top: 20px; }
+  h1 { font-size: 23px; text-underline-offset: 7px; }
+  .page-heading { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+  .filters { margin-top: 12px; }
+  .results-meta { margin-bottom: 12px; }
   .search input { font-size: 16px; }
   kbd { display: none; }
   .filters { flex-wrap: wrap; gap: 12px; }
@@ -121,8 +123,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .file-info { display: block; }
   .file-title { font-size: 16px; }
   .file-actions { gap: 0; }
-  .preview-button { font-size: 12px; padding: 4px; }
-  .download { width: 36px; }
+  .preview-button { min-width: 44px; font-size: 13px; padding: 4px; }
   dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
   .preview-toolbar { padding: 8px; gap: 10px; }
   .preview-toolbar h2, .preview-toolbar a { font-size: 12px; }

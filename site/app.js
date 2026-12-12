@@ -2,7 +2,6 @@
 const $ = (id) => document.getElementById(id);
 const state = { term: '', course: '', kind: '', q: '' };
 let catalog;
-const fileIcon = '<svg class="file-icon" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4 1h10l6 6v20H4z"/><path d="M14 1v7h6M8 14h8M8 18h8M8 22h5"/></svg>';
 const downloadIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>';
 const collator = new Intl.Collator('zh-CN', { numeric: true });
 const sizeText = (size) => size < 1024 * 1024 ? `${Math.max(1, Math.round(size / 1024))} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
@@ -20,10 +19,13 @@ function readState() {
   if (!['', '试卷', '教材', '笔记'].includes(state.kind)) state.kind = '';
   if (!catalog.files.some(f => f.course === state.course && (!state.term || f.term === state.term))) state.course = '';
 }
-function saveState() {
+function saveState(push = false) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(state)) if (value) params.set(key, value);
-  history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+  const url = location.pathname + (params.size ? `?${params}` : '') + location.hash;
+  if (url === location.pathname + location.search + location.hash) return;
+  if (push) history.pushState(null, '', url);
+  else history.replaceState(null, '', url);
 }
 function renderNav() {
   $('terms').replaceChildren();
@@ -31,20 +33,34 @@ function renderNav() {
     const btn = node('button', 'term');
     btn.append(node('span', '', term || '全部学期'));
     btn.append(node('small', '', String(catalog.files.filter(f => !term || f.term === term).length)));
-    btn.setAttribute('aria-current', String(state.term === term));
-    btn.addEventListener('click', () => { state.term = term; state.course = ''; update(); });
+    btn.value = term;
+    btn.addEventListener('click', () => {
+      state.term = term;
+      state.course = '';
+      update();
+      if ($('main').getBoundingClientRect().top < 0) $('main').scrollIntoView();
+    });
     $('terms').append(btn);
   }
   $('kinds').replaceChildren();
   for (const kind of ['', '试卷', '教材', '笔记']) {
     const btn = node('button', 'kind', kind || '全部');
-    btn.setAttribute('aria-pressed', String(state.kind === kind));
+    btn.value = kind;
     btn.addEventListener('click', () => { state.kind = kind; update(); });
     $('kinds').append(btn);
   }
-  const courses = [...new Set(catalog.files.filter(f => !state.term || f.term === state.term).map(f => f.course))].sort(collator.compare);
-  $('course').replaceChildren(new Option('全部课程', ''), ...courses.map(c => new Option(c, c)));
-  $('course').value = state.course;
+  syncNav();
+}
+function syncNav() {
+  for (const button of $('terms').children) button.setAttribute('aria-current', String(button.value === state.term));
+  for (const button of $('kinds').children) button.setAttribute('aria-pressed', String(button.value === state.kind));
+  const select = $('course');
+  if (select.dataset.term !== state.term) {
+    const courses = new Set(catalog.files.filter(f => !state.term || f.term === state.term).map(f => f.course));
+    select.replaceChildren(new Option('全部课程', ''), ...[...courses].sort(collator.compare).map(c => new Option(c, c)));
+    select.dataset.term = state.term;
+  }
+  select.value = state.course;
 }
 function openPreview(file) {
   $('preview-title').textContent = file.filename;
@@ -56,7 +72,6 @@ function openPreview(file) {
 }
 function fileRow(file, groupLabel) {
   const row = node('div', file.kind === '试卷' ? 'file exam-file' : 'file');
-  row.innerHTML = fileIcon;
   const info = node('div', 'file-info');
   let title;
   if (file.preview) {
@@ -105,9 +120,17 @@ function compareFiles(a, b) {
   }
   return collator.compare(b.name, a.name);
 }
+function normalize(text) {
+  return text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+}
 function renderResults() {
-  const tokens = state.q.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const files = catalog.files.filter(f => (!state.term || f.term === state.term) && (!state.course || f.course === state.course) && (!state.kind || f.kind === state.kind) && tokens.every(t => `${f.name} ${f.course} ${f.term} ${f.category} ${f.format}`.toLocaleLowerCase().includes(t)));
+  const tokens = state.q.trim().split(/\s+/).filter(Boolean).map(normalize);
+  const files = catalog.files.filter(file =>
+    (!state.term || file.term === state.term) &&
+    (!state.course || file.course === state.course) &&
+    (!state.kind || file.kind === state.kind) &&
+    tokens.every(token => file.searchText.includes(token))
+  );
   $('result-count').textContent = `${state.term || '全部学期'} · ${files.length} 份资料`;
   $('reset').hidden = !Object.values(state).some(Boolean);
   const groups = new Map();
@@ -155,25 +178,55 @@ function renderResults() {
   $('results').replaceChildren(fragment);
   $('results').setAttribute('aria-busy', 'false');
 }
-function update() { renderNav(); renderResults(); saveState(); }
+function update() {
+  syncNav();
+  renderResults();
+  saveState(true);
+}
 $('search-form').addEventListener('submit', e => e.preventDefault());
-$('query').addEventListener('input', e => { if (!catalog) return; state.q = e.target.value; renderResults(); saveState(); });
-$('course').addEventListener('change', e => { state.course = e.target.value; renderResults(); saveState(); });
-$('reset').addEventListener('click', () => { for (const key of Object.keys(state)) state[key] = ''; $('query').value = ''; update(); });
+$('query').addEventListener('input', e => {
+  if (!catalog || e.isComposing) return;
+  state.q = e.target.value;
+  renderResults();
+  saveState();
+});
+$('query').addEventListener('compositionend', () => {
+  if (catalog && state.q !== $('query').value) $('query').dispatchEvent(new Event('input'));
+});
+$('course').addEventListener('change', e => { state.course = e.target.value; update(); });
+$('reset').addEventListener('click', () => {
+  for (const key of Object.keys(state)) state[key] = '';
+  $('query').value = '';
+  update();
+  $('query').focus();
+});
 $('preview-close').addEventListener('click', () => $('preview').close());
 $('preview').addEventListener('close', () => $('pdf').removeAttribute('src'));
 $('preview').addEventListener('click', e => { if (e.target === $('preview')) { const r = $('preview').getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $('preview').close(); } });
-document.addEventListener('keydown', e => { if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && !$('preview').open) { e.preventDefault(); $('query').focus(); } });
-window.addEventListener('popstate', () => { if (!catalog) return; readState(); $('query').value = state.q; renderNav(); renderResults(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || $('preview').open) return;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+  e.preventDefault();
+  $('query').focus();
+});
+window.addEventListener('popstate', () => { if (!catalog) return; readState(); $('query').value = state.q; syncNav(); renderResults(); });
 async function load() {
   try {
     const response = await fetch('catalog.json');
     if (!response.ok) throw new Error('Catalog request failed');
     catalog = await response.json();
     if (!Array.isArray(catalog.files) || !Array.isArray(catalog.terms)) throw new Error('Invalid catalog');
-    readState(); $('query').value = state.q;
+    for (const file of catalog.files) {
+      file.searchText = [file.filename, file.name, file.course, file.term, file.category, file.kind, file.format]
+        .map(normalize).join(' ');
+    }
+    readState();
+    if ($('query').value) state.q = $('query').value;
+    $('query').value = state.q;
     $('summary').textContent = `${new Set(catalog.files.map(f => `${f.term}/${f.course}`)).size} 门课程 · ${catalog.files.length} 份资料`;
-    update();
+    renderNav();
+    renderResults();
+    saveState();
   } catch {
     $('result-count').textContent = '资料目录加载失败';
     $('results').setAttribute('aria-busy', 'false');
