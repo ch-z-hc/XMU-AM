@@ -70,27 +70,32 @@ function openPreview(file) {
   $('pdf').src = `${file.preview}#view=FitH`;
   $('preview').showModal();
 }
-function fileRow(file, groupLabel) {
+function fileRow(file) {
   const row = node('div', file.kind === '试卷' ? 'file exam-file' : 'file');
   const info = node('div', 'file-info');
   let title;
   if (file.preview) {
     title = node('button', 'file-title', file.name);
+    title.setAttribute('aria-haspopup', 'dialog');
     title.addEventListener('click', () => openPreview(file));
   } else {
     title = external(node('a', 'file-title', file.name), file.source);
   }
   const meta = node('div', 'file-meta');
-  for (const value of [[file.kind, groupLabel].includes(file.category) ? '' : file.category, file.format, sizeText(file.size)].filter(Boolean)) meta.append(node('span', '', value));
+  if (file.kind !== file.category) meta.append(node('span', 'file-category', file.category));
+  meta.append(node('span', '', file.format), node('span', '', sizeText(file.size)));
   info.append(title, meta);
   const actions = node('div', 'file-actions');
   if (file.preview) {
     const btn = node('button', 'preview-button', '预览');
     btn.setAttribute('aria-label', `预览 ${file.filename}`);
+    btn.setAttribute('aria-haspopup', 'dialog');
     btn.addEventListener('click', () => openPreview(file));
     actions.append(btn);
   } else {
-    actions.append(external(node('a', 'preview-button', '查看'), file.source));
+    const view = external(node('a', 'preview-button', '查看'), file.source);
+    view.setAttribute('aria-label', `在 GitHub 查看 ${file.filename}`);
+    actions.append(view);
   }
   const download = node('a', 'download');
   download.href = file.download;
@@ -101,10 +106,15 @@ function fileRow(file, groupLabel) {
   download.innerHTML = downloadIcon;
   actions.append(download);
   row.append(info, actions);
-  return row;
+  return { row, category: meta.querySelector('.file-category') };
 }
 function appendFiles(list, files, groupLabel = '') {
-  for (const file of files) list.append(fileRow(file, groupLabel));
+  for (const file of files) {
+    // A search can change which exam periods still need their own headings.
+    const { row, category } = file.view ??= fileRow(file);
+    if (category) category.hidden = file.category === groupLabel;
+    list.append(row);
+  }
 }
 function compareFiles(a, b) {
   if (a.kind === '试卷' && b.kind === '试卷') {
@@ -133,6 +143,7 @@ function renderResults() {
   );
   $('result-count').textContent = `${state.term || '全部学期'} · ${files.length} 份资料`;
   $('reset').hidden = !Object.values(state).some(Boolean);
+  $('result-summary').hidden = $('reset').hidden;
   const groups = new Map();
   for (const file of files) {
     const key = `${file.term}/${file.course}`;
@@ -211,6 +222,10 @@ document.addEventListener('keydown', e => {
 });
 window.addEventListener('popstate', () => { if (!catalog) return; readState(); $('query').value = state.q; syncNav(); renderResults(); });
 async function load() {
+  $('result-summary').hidden = false;
+  $('result-count').textContent = '正在加载资料…';
+  $('results').setAttribute('aria-busy', 'true');
+  $('results').replaceChildren();
   try {
     const response = await fetch('catalog.json');
     if (!response.ok) throw new Error('Catalog request failed');
@@ -228,10 +243,14 @@ async function load() {
     renderResults();
     saveState();
   } catch {
-    $('result-count').textContent = '资料目录加载失败';
+    catalog = null;
+    $('result-summary').hidden = true;
     $('results').setAttribute('aria-busy', 'false');
     const empty = node('div', 'empty');
-    empty.append(node('h2', '', '暂时无法加载资料'), node('p', '', '请刷新页面重试，或直接访问 GitHub 仓库。'));
+    empty.setAttribute('role', 'alert');
+    const retry = node('button', 'preview-button', '重新加载');
+    retry.addEventListener('click', load);
+    empty.append(node('h2', '', '暂时无法加载资料目录'), retry);
     empty.append(external(node('a', 'preview-button', '打开 GitHub ↗'), 'https://github.com/ch-z-hc/XMU-AM'));
     $('results').replaceChildren(empty);
   }
