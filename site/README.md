@@ -1,32 +1,54 @@
-# 网页版
+# XMU-AM 网页版
 
-入口：https://chzhc.cn/xmu-am/
+[在线查找](https://chzhc.cn/xmu-am/) · [课程目录](../README.md) · [构建脚本](build.py)
 
-网站仅部署到 `chzhc.cn/xmu-am/`。`main` 分支更新后，GitHub Actions 只检查并构建静态文件；服务器需单独同步发布。页面沿用主站的白底、蓝色链接、青色虚线标题和竖分隔线。每门课程按试卷、教材、笔记纵向分组，桌面分类名位于左侧，手机移到文件列表上方。试卷同时有期中、期末时按上下两组展示，只有一种时不重复分组。试卷、教材和笔记统一采用紧凑列表，各分类直接显示全部资料；带年份的试卷按年份降序排列，字母归档编号按 A、B、C 顺序排列。只展示各学期课程目录中的 PDF，空分类不显示。Markdown、LaTeX 等源文件与配套图片统一存放在 `源文件/`，可通过网页侧栏进入，不纳入资料列表。
+## 本地预览
 
-16 MiB 以内的 PDF 随站点部署，可直接预览。较大的 PDF 通过 GitHub 查看、下载，减少服务器存储占用。文件链接固定到部署对应的提交。
-
-完整检出仓库后运行：
+在完整检出的仓库根目录运行以下命令。构建需要 Git 和 Python 3，只用标准库。
 
 ```sh
+python3 site/test_build.py
 python3 site/build.py
-python3 -m http.server 8080 --directory site/dist
+python3 -m http.server 8080 --bind 127.0.0.1 --directory site/dist
 ```
 
-稀疏检出本地预览可提供 GitHub recursive tree API 的 JSON 快照：
+打开 [127.0.0.1:8080](http://127.0.0.1:8080/)。单独启动时没有主站共享的图标、字体和项目导航样式，资源路径见[发布](#发布)。
+
+构建会重建 `site/dist/`。目录、文件大小和 GitHub 链接取自 `HEAD`，页面与站内 PDF 从工作区复制。新增或更名的资料先提交再构建。
+
+## 收录规则
+
+只展示 `学期/课程/` 下的 PDF。分类取决于课程目录下的第一层文件夹，文件名中的「期末」等字样不改变分类。
+
+| 目录 | 网页分类 |
+| --- | --- |
+| `期中/`、`期末/`、`考试资料（期次待核）/` | 试卷 |
+| `教材/` | 教材 |
+| `笔记/`、其他目录或直接放在课程目录下 | 笔记 |
+
+试卷按期次分组，组内按文件名开头的年份降序排列，同系列的归档编号按 A、B、C 顺序排列。[源文件](../源文件/)和 [LaTeX 试卷](../源文件/LaTeX%20试卷/)不重复收录。
+
+- 不超过 16 MiB 的 PDF 支持站内预览和下载。正式构建需要这些文件全部在本地，按 Git 对象去重后总量不得超过 900 MiB。
+- 更大的 PDF 在 GitHub 查看，下载链接指向同一提交的原文件。
+
+## 部分检出
+
+可将当前提交的完整 GitHub 递归目录树保存为 JSON，再用它生成目录，避免为读取文件大小而下载全部资料。用 GitHub CLI 获取当前提交的目录树。该提交须已推送到 GitHub。
 
 ```sh
-python3 site/build.py --tree /path/to/tree.json --preview
+tree=$(mktemp)
+gh api "repos/ch-z-hc/XMU-AM/git/trees/$(git rev-parse HEAD)?recursive=1" > "$tree"
+python3 site/build.py --tree "$tree" --preview
 ```
 
-预览模式仅链接本地已有 PDF；正式部署缺少文件时会报错，不会发布不完整文件包。
+`--preview` 只为本地已有的小文件创建软链接，缺失的 PDF 仍列在目录中并链接到 GitHub。不要发布这个预览目录。正式构建可保留 `--tree "$tree"`，去掉 `--preview`。
 
-分类以核对内容后的归档目录为准，不按文件扩展名或标题关键词推断：真题、回忆卷及其配套文件归入期中或期末；知识点整理、复习提纲与解题笔记归入笔记；教材及配套阅读材料归入教材。源文件保留原有学期、课程和分类层级；LaTeX 工程整体位于 `源文件/LaTeX 试卷/`，其模板、字体和题图的相对路径保持不变。
+## 发布
 
-## 自托管发布
+推送到 `main` 或手动运行[构建工作流](../.github/workflows/build-site.yml)后，从成功的任务下载 `course-library`，将解压后的内容同步到独立的静态目录。也可使用本地正式构建的 `site/dist/`。工作流不会自动更新服务器。
 
-从对应提交的成功构建中下载名为 `course-library` 的 artifact，解压后将 HTML、CSS、JavaScript、`catalog.json` 和 `files/` 一并同步到独立静态目录。资料和页面资产使用相对路径；浏览器图标、完整字体和项目导航样式使用根路径 `/assets/logo.svg`、`/shared/fonts.css`、`/xcpc-vp/project-nav.css`，本地独立预览需映射这些共享资源。可部署在 `/xmu-am/` 等子路径下；静态服务器应将不带末尾斜杠的入口重定向到带斜杠版本，并支持 PDF Range 请求。
+站点可挂在 `/xmu-am/` 等子路径下。为目录入口补上末尾的 `/`，支持 PDF Range 请求，并在域名根路径提供以下共享资源。
 
-只部署构建产物，不复制整个仓库；不要使用 `--preview` 生成的软链接目录。大于 16 MiB 的 PDF 继续通过 GitHub 获取，不占用自托管站点空间。独立部署目录应位于博客发布目录之外，避免博客更新时被清理。
-
-界面字体通过主站完整共享接口 `https://chzhc.cn/shared/fonts.css` 加载：中文霞鹜文楷，英文和数字 Maple Mono；不使用博客构建裁剪版。搜索、学期与类型筛选、PDF 预览及下载保持可用。
+- `/assets/logo.svg`
+- `/shared/fonts.css` 及其引用的字体文件（霞鹜文楷和 Maple Mono）
+- `/xcpc-vp/project-nav.css`
