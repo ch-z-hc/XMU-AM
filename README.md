@@ -4,12 +4,7 @@
 
 [在线查找](https://chzhc.cn/xmu-am/) · [源文件](源文件/) · [LaTeX 试卷](源文件/LaTeX%20试卷/) · [网站构建](site/README.md)
 
-<picture>
-  <source media="(max-width: 960px)" srcset="docs/showcase-mobile.png">
-  <img src="docs/showcase.png" alt="在大二上筛选数据结构试卷。2024 年和 2023 年的两份期末卷都支持在线预览和下载。">
-</picture>
-
-网页版可按学期、课程和资料类型筛选。按 `/` 搜索，用空格分隔关键词，例如[数据结构 期末](https://chzhc.cn/xmu-am/?q=数据结构+期末)。
+网页版按 `/` 搜索，用空格分隔关键词，例如[数据结构 期末](https://chzhc.cn/xmu-am/?q=数据结构+期末)。
 
 | 学期 | 课程 |
 | --- | --- |
