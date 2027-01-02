@@ -51,4 +51,4 @@ python3 site/build.py --tree "$tree" --preview
 
 - `/assets/logo.svg`
 - `/shared/fonts.css` 及其引用的字体文件（霞鹜文楷和 Maple Mono）
-- `/xcpc-vp/project-nav.css`
+- `/shared/project-nav.css`
