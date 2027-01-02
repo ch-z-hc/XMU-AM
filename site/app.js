@@ -38,7 +38,8 @@ function renderNav() {
       state.term = term;
       state.course = '';
       update();
-      if ($('main').getBoundingClientRect().top < 0) $('main').scrollIntoView();
+      const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      if ($('main').getBoundingClientRect().top < 0) $('main').scrollIntoView({ behavior });
     });
     $('terms').append(btn);
   }
